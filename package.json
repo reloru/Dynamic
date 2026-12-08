@@ -1,0 +1,27 @@
+{
+  "name": "dynamic",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "typecheck": "tsc -p tsconfig.json && tsc -p web/tsconfig.json && tsc -p container/tsconfig.json",
+    "test": "node --disable-warning=ExperimentalWarning --test 'shared/*.test.ts'",
+    "test:container": "docker build -t dynamic-renderer container && docker run --rm -v \"$PWD\":/repo -w /repo/container dynamic-renderer node --disable-warning=ExperimentalWarning --test --test-concurrency=1 'test/*.test.ts'",
+    "check": "npm run typecheck && npm test && npm run build",
+    "types": "wrangler types worker/worker-configuration.d.ts",
+    "deploy": "npm run build && wrangler deploy"
+  },
+  "dependencies": {
+    "@cloudflare/containers": "0.3.7",
+    "preact": "10.29.8"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "2.10.6",
+    "@types/node": "22.20.7",
+    "typescript": "5.9.3",
+    "vite": "8.4.2",
+    "vite-plugin-pwa": "2.0.0",
+    "wrangler": "4.172.0"
+  }
+}
