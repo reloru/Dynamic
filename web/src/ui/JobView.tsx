@@ -18,7 +18,8 @@ function stepIndex(stage: JobStage): number {
   return Math.max(0, STEPS.findIndex((s) => s.stage.includes(stage)));
 }
 
-async function shareFile(status: JobStatus, onProgress: (p: number) => void) {
+/** Downloads the result into memory so the share sheet can be opened from a later tap. */
+async function fetchForShare(status: JobStatus, onProgress: (p: number) => void): Promise<File> {
   const r = status.result!;
   const res = await fetch(fileUrl(status.id, r.filename));
   if (!res.ok || !res.body) throw new Error('Could not fetch the file');
@@ -33,8 +34,8 @@ async function shareFile(status: JobStatus, onProgress: (p: number) => void) {
     onProgress(got / r.size);
   }
   const file = new File(chunks as BlobPart[], r.filename, { type: r.mime });
-  if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error('This browser can’t share files — use Save instead.');
-  await navigator.share({ files: [file], title: r.filename });
+  if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error('This browser can’t share this file — use Save instead.');
+  return file;
 }
 
 export function JobView({ id }: { id: string }) {
@@ -42,7 +43,10 @@ export function JobView({ id }: { id: string }) {
   const known = app.history.find((h) => h.id === id)?.status;
   const [status, setStatus] = useState<JobStatus | undefined>(known);
   const [error, setError] = useState('');
-  const [sharing, setSharing] = useState<number | null>(null);
+  // Safari only opens the share sheet straight from a tap, so sharing takes two taps:
+  // the first loads the file, the second calls navigator.share() with nothing awaited before it.
+  const [preparing, setPreparing] = useState<number | null>(null);
+  const [shareable, setShareable] = useState<File | null>(null);
 
   useEffect(() => {
     let stop = false;
@@ -195,23 +199,35 @@ export function JobView({ id }: { id: string }) {
             <a class="btn primary" href={fileUrl(id, r.filename, true)} download={r.filename}>
               <Icon name="download" /> Save
             </a>
-            {canShare && (
+            {canShare && !shareable && (
               <button
                 class="btn"
-                disabled={sharing !== null}
+                disabled={preparing !== null}
                 onClick={async () => {
                   if (r.size > 1.5 * 1024 ** 3 && !confirm('This file is large; sharing loads it into memory first. Continue?')) return;
-                  setSharing(0);
+                  setPreparing(0);
                   try {
-                    await shareFile(status, (p) => setSharing(p));
+                    setShareable(await fetchForShare(status, (p) => setPreparing(p)));
                   } catch (e) {
-                    if (!(e instanceof DOMException && e.name === 'AbortError')) toast(e instanceof Error ? e.message : String(e));
+                    toast(e instanceof Error ? e.message : String(e));
                   } finally {
-                    setSharing(null);
+                    setPreparing(null);
                   }
                 }}
               >
-                <Icon name="share" /> {sharing === null ? 'Share / Save to Photos' : `Preparing ${Math.round(sharing * 100)}%`}
+                <Icon name="share" /> {preparing === null ? 'Prepare to share' : `Preparing ${Math.round(preparing * 100)}%`}
+              </button>
+            )}
+            {canShare && shareable && (
+              <button
+                class="btn"
+                onClick={() => {
+                  navigator.share({ files: [shareable], title: shareable.name }).catch((e: unknown) => {
+                    if (!(e instanceof DOMException && e.name === 'AbortError')) toast(e instanceof Error ? e.message : String(e));
+                  });
+                }}
+              >
+                <Icon name="share" /> Share / Save to Photos
               </button>
             )}
           </div>
