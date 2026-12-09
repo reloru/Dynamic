@@ -2,7 +2,7 @@
 // http://api.internal, a hostname intercepted by the Worker's outbound handler; tests point
 // API_BASE at a local mock.
 import { createWriteStream } from 'node:fs';
-import { open, stat } from 'node:fs/promises';
+import { open, readFile, stat } from 'node:fs/promises';
 import { Readable, Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { JobResult, JobStage } from '../../shared/spec.ts';
@@ -109,6 +109,15 @@ export class StorageApi {
     } catch {
       // Progress is best-effort; the next report or the final result carries the state.
     }
+  }
+
+  /** Stores a small still frame next to the output, shown before the video is played. */
+  async uploadPoster(file: string): Promise<void> {
+    const body = await readFile(file);
+    await this.retry('Saving the preview frame', async () => {
+      const res = await fetch(`${this.base}/output/poster`, { method: 'PUT', headers: { 'content-type': 'image/jpeg' }, body });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    }, 3);
   }
 
   async done(result: JobResult): Promise<void> {

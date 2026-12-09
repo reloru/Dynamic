@@ -281,6 +281,15 @@ async function containerApi(req: Request, env: AppEnv, ctx: OutboundHandlerConte
     return Response.json({ partNumber: part.partNumber, etag: part.etag });
   }
 
+  if (req.method === 'PUT' && path === '/output/poster') {
+    const len = Number(req.headers.get('content-length'));
+    if (!len || len > 2 * 1024 * 1024 || !req.body) return new Response('bad length', { status: 411 });
+    const { readable, writable } = new FixedLengthStream(len);
+    const pump = req.body.pipeTo(writable);
+    await Promise.all([env.MEDIA.put(`outputs/${job.id}/poster.jpg`, readable, { httpMetadata: { contentType: 'image/jpeg' } }), pump]);
+    return Response.json({ ok: true });
+  }
+
   if (req.method === 'POST' && path === '/output/complete') {
     if (!job.outputKey || !job.uploadId) return new Response('no upload', { status: 409 });
     const body = (await req.json()) as { parts: R2UploadedPart[] };

@@ -401,6 +401,8 @@ export interface JobResult {
   notes: string[];
   width?: number;
   height?: number;
+  /** A still frame stored next to the result as `poster.jpg` (video outputs). */
+  poster?: boolean;
 }
 
 export interface JobStatus {

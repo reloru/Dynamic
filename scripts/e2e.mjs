@@ -71,6 +71,15 @@ async function render(label, project) {
   const url = `/api/files/${status.id}/${encodeURIComponent(status.result.filename)}`;
   const ranged = await api(url, { headers: { range: 'bytes=0-99' } });
   if (ranged.status !== 206 || (await ranged.arrayBuffer()).byteLength !== 100) throw new Error(`${label}: range request failed (${ranged.status})`);
+  if (project.output === 'video') {
+    if (!status.result.poster) throw new Error(`${label}: no poster frame`);
+    const poster = await api(`/api/files/${status.id}/poster.jpg`);
+    if (poster.status !== 200 || !(poster.headers.get('content-type') ?? '').startsWith('image/jpeg')) throw new Error(`${label}: poster not served (${poster.status})`);
+    await poster.arrayBuffer();
+  }
+  const conditional = await api(url, { headers: { range: 'bytes=0-9', 'if-none-match': ranged.headers.get('etag') ?? '"x"' } });
+  if (conditional.status !== 206) throw new Error(`${label}: conditional range request returned ${conditional.status}`);
+  await conditional.arrayBuffer();
   const full = await api(url);
   const out = join(dir, `${label}-${status.result.filename}`);
   writeFileSync(out, Buffer.from(await full.arrayBuffer()));

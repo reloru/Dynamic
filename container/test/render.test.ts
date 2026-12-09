@@ -35,6 +35,8 @@ describe('video output', () => {
     assert.equal(info!.audio!.codec, 'aac');
     near(result.duration, 6, 0.1);
     assert.deepEqual(api.stages, ['downloading', 'probing', 'rendering', 'uploading']);
+    assert.equal(result.poster, true);
+    assert.ok(api.posterPath);
   });
 
   test('adding music keeps the original video stream', async () => {
@@ -240,6 +242,7 @@ describe('audio output', () => {
     assert.equal(result.filename, 'test.m4a');
     assert.equal(info!.video, null);
     assert.equal(info!.audio!.codec, 'aac');
+    assert.equal(result.poster, undefined);
   });
 
   test('matching songs are joined losslessly', async () => {

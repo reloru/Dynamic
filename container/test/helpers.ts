@@ -106,6 +106,13 @@ export class FakeApi implements JobApi {
     return size;
   }
 
+  posterPath = '';
+
+  async uploadPoster(file: string): Promise<void> {
+    this.posterPath = join(this.outDir, 'poster.jpg');
+    await copyFile(file, this.posterPath);
+  }
+
   async progress(stage: JobStage): Promise<void> {
     if (this.stages[this.stages.length - 1] !== stage) this.stages.push(stage);
   }

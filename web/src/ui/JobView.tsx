@@ -24,22 +24,62 @@ function isIosHomeScreenApp(): boolean {
   return ios && standalone;
 }
 
-/** Downloads the result into memory so the share sheet can be opened from a later tap. */
-async function fetchForShare(status: JobStatus, onProgress: (p: number) => void): Promise<File> {
+const CHUNK = 2 * 1024 * 1024;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Downloads the result into memory so the share sheet can be opened from a later tap.
+ * Fetched in 2 MB ranges, three at a time, each retried on its own: on a weak mobile
+ * connection one long download tends to stall or get dropped, small ranges keep going.
+ */
+async function fetchForShare(status: JobStatus, onProgress: (bytes: number) => void): Promise<File> {
   const r = status.result!;
-  const res = await fetch(fileUrl(status.id, r.filename));
-  if (!res.ok || !res.body) throw new Error('Could not fetch the file');
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let got = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    got += value.length;
-    onProgress(got / r.size);
-  }
-  const file = new File(chunks as BlobPart[], r.filename, { type: r.mime });
+  const url = fileUrl(status.id, r.filename);
+  const count = Math.max(1, Math.ceil(r.size / CHUNK));
+  const parts: ArrayBuffer[] = new Array(count);
+  const progress = new Array<number>(count).fill(0);
+  const report = () => onProgress(progress.reduce((a, b) => a + b, 0));
+  let next = 0;
+  const worker = async () => {
+    while (next < count) {
+      const i = next++;
+      const start = i * CHUNK;
+      const end = Math.min(r.size, start + CHUNK) - 1;
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const res = await fetch(url, { headers: { range: `bytes=${start}-${end}` }, cache: 'no-store', credentials: 'same-origin' });
+          if (res.status !== 206 && !(res.status === 200 && start === 0 && end === r.size - 1)) throw new Error(`HTTP ${res.status}`);
+          const reader = res.body!.getReader();
+          const pieces: Uint8Array[] = [];
+          let got = 0;
+          for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            pieces.push(value);
+            got += value.length;
+            progress[i] = got;
+            report();
+          }
+          if (got !== end - start + 1) throw new Error('incomplete');
+          const buf = new Uint8Array(got);
+          let o = 0;
+          for (const p of pieces) {
+            buf.set(p, o);
+            o += p.length;
+          }
+          parts[i] = buf.buffer;
+          break;
+        } catch (e) {
+          progress[i] = 0;
+          report();
+          if (attempt >= 5) throw new Error(`The download kept failing (${e instanceof Error ? e.message : String(e)}). Check your connection and try again.`);
+          await sleep(Math.min(8000, 800 * 2 ** attempt));
+        }
+      }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  const file = new File(parts, r.filename, { type: r.mime });
   if (navigator.canShare && !navigator.canShare({ files: [file] })) throw new Error('This browser can’t share this file — use Save instead.');
   return file;
 }
@@ -179,7 +219,19 @@ export function JobView({ id }: { id: string }) {
       {status?.stage === 'done' && r && (
         <section class="panel result">
           {status.output === 'video' ? (
-            <video class="preview" src={fileUrl(id, r.filename)} controls playsInline preload="metadata" />
+            preparing !== null && r.poster ? (
+              // While saving, the player is unloaded so it doesn't compete for a slow connection.
+              <img class="preview" src={fileUrl(id, 'poster.jpg')} alt="" />
+            ) : (
+              <video
+                class="preview"
+                src={fileUrl(id, r.filename)}
+                poster={r.poster ? fileUrl(id, 'poster.jpg') : undefined}
+                controls
+                playsInline
+                preload={r.poster ? 'none' : 'metadata'}
+              />
+            )
           ) : (
             <div class="audio-result">
               <Icon name="wave" size={40} />
@@ -218,7 +270,7 @@ export function JobView({ id }: { id: string }) {
                   if (r.size > 1.5 * 1024 ** 3 && !confirm('This file is large; saving from the app loads it into memory first. Continue?')) return;
                   setPreparing(0);
                   try {
-                    setShareable(await fetchForShare(status, (p) => setPreparing(p)));
+                    setShareable(await fetchForShare(status, (bytes) => setPreparing(bytes)));
                   } catch (e) {
                     toast(e instanceof Error ? e.message : String(e));
                   } finally {
@@ -227,7 +279,7 @@ export function JobView({ id }: { id: string }) {
                 }}
               >
                 <Icon name={inIosApp ? 'download' : 'share'} />{' '}
-                {preparing !== null ? `Preparing ${Math.round(preparing * 100)}%` : inIosApp ? 'Save' : 'Prepare to share'}
+                {preparing !== null ? `Loading ${fmtSize(preparing)} of ${fmtSize(r.size)}` : inIosApp ? 'Save' : 'Prepare to share'}
               </button>
             )}
             {canShare && shareable && (
