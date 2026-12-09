@@ -89,7 +89,8 @@ async function serveFile(req: Request, env: AppEnv, jobId: string, filename: str
 }
 
 async function serveObject(req: Request, env: AppEnv, key: string, filename: string, url: URL): Promise<Response> {
-  const headers = new Headers({ 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400' });
+  // no-store: Safari's cache keeps partial (Range) copies of media, which later broke full downloads.
+  const headers = new Headers({ 'accept-ranges': 'bytes', 'cache-control': 'no-store' });
   const disposition = (obj: R2Object) => {
     const kind = url.searchParams.has('download') ? 'attachment' : 'inline';
     obj.writeHttpMetadata(headers);
@@ -103,10 +104,10 @@ async function serveObject(req: Request, env: AppEnv, key: string, filename: str
     headers.set('content-length', String(obj.size));
     return new Response(null, { headers });
   }
-  const obj = await env.MEDIA.get(key, { range: req.headers, onlyIf: req.headers });
+  // Conditional headers are deliberately ignored: a 304 to a Range request leaves media players stuck.
+  const obj = await env.MEDIA.get(key, { range: req.headers });
   if (!obj) return errorResponse(404, 'This file has expired or does not exist.');
   disposition(obj);
-  if (!('body' in obj)) return new Response(null, { status: 304, headers });
   const range = obj.range as { offset?: number; length?: number; suffix?: number } | undefined;
   if (range && req.headers.has('range')) {
     let start = range.offset ?? 0;

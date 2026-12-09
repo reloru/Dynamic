@@ -1408,3 +1408,29 @@ input[type='range'] {
   flex-wrap: wrap;
   gap: 8px;
 }
+
+.update-banner {
+  position: fixed;
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  top: calc(env(safe-area-inset-top) + 8px);
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--surface);
+  border: 1px solid var(--accent);
+  box-shadow: var(--shadow);
+  font-size: 14px;
+  max-width: 696px;
+  margin: 0 auto;
+}
+
+.version {
+  margin: 0 2px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}

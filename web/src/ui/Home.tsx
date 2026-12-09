@@ -168,6 +168,7 @@ export function Home() {
           On iPhone, pick files from <strong>Files</strong> (“Choose File”) for untouched originals — the Photos picker can hand over a compressed copy.
         </span>
       </p>
+      <p class="version">Version {__BUILD__}</p>
     </main>
   );
 }

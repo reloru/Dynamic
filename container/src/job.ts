@@ -7,7 +7,7 @@ import { fmtTime, plan, PlanError } from './plan.ts';
 import { probe, type MediaInfo } from './probe.ts';
 import type { StorageApi } from './storage.ts';
 
-export type JobApi = Pick<StorageApi, 'download' | 'upload' | 'progress' | 'done' | 'fail'>;
+export type JobApi = Pick<StorageApi, 'download' | 'upload' | 'uploadPoster' | 'progress' | 'done' | 'fail'>;
 
 const exec = promisify(execFile);
 
@@ -135,6 +135,18 @@ export async function runJob(req: JobRequest, api: JobApi, opts: JobOptions): Pr
       up += n;
       report('uploading', up / size, `Saving the result · ${mb(up)} of ${mb(size)}`);
     });
+    let poster = false;
+    if (outInfo.video) {
+      try {
+        const posterFile = `${workDir}/poster.jpg`;
+        const at = Math.min(1, (outInfo.duration ?? p.duration) / 3);
+        await runFfmpeg(['-ss', String(at), '-i', p.outFile, '-frames:v', '1', '-vf', "scale='min(720,iw)':-2", '-q:v', '3', posterFile]);
+        await api.uploadPoster(posterFile);
+        poster = true;
+      } catch (e) {
+        log(`poster skipped: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    }
     const result: JobResult = {
       filename,
       size,
@@ -144,6 +156,7 @@ export async function runJob(req: JobRequest, api: JobApi, opts: JobOptions): Pr
       summary: p.summary,
       notes: p.notes,
       ...(outInfo.video ? { width: outInfo.video.displayWidth, height: outInfo.video.displayHeight } : {}),
+      ...(poster ? { poster: true } : {}),
     };
     await api.done(result);
     return result;

@@ -81,6 +81,8 @@ interface AppState {
   authed: boolean | null;
   configured: boolean;
   toast: string | null;
+  /** Set when a new app version is downloaded and waiting; calling it reloads into it. */
+  updateReady: (() => void) | null;
 }
 
 function emptyDraft(output: 'video' | 'audio' = 'video'): Draft {
@@ -118,6 +120,7 @@ let state: AppState = {
   authed: null,
   configured: true,
   toast: null,
+  updateReady: null,
 };
 const listeners = new Set<() => void>();
 
@@ -165,6 +168,10 @@ export function navigate(route: Route) {
   if (location.hash !== hash) location.hash = hash;
   setState({ route });
   window.scrollTo(0, 0);
+}
+
+export function setUpdateReady(apply: () => void) {
+  setState({ updateReady: apply });
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | undefined;
