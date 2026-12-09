@@ -1,4 +1,5 @@
 import type { MediaKind } from '../../../shared/spec.ts';
+import { readMediaMeta } from './mp4.ts';
 
 const VIDEO_EXT = /\.(mov|mp4|m4v|mkv|webm|avi|3gp|mts|m2ts|ts|wmv|flv|mpg|mpeg)$/i;
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|aif|aiff|flac|ogg|oga|opus|wma|caf|amr|alac)$/i;
@@ -17,9 +18,20 @@ export function kindOf(file: File): MediaKind | null {
 
 export interface Inspection {
   duration?: number;
+  /** Displayed size (after the file's rotation). */
   width?: number;
   height?: number;
   thumb?: string;
+  fps?: number;
+  constantFps?: boolean;
+  videoCodec?: string;
+  hdr?: string;
+  tenBit?: boolean;
+  rotation?: number;
+  audioCodec?: string;
+  audioTracks?: number;
+  sampleRate?: number;
+  channels?: number;
 }
 
 const THUMB = 160;
@@ -102,8 +114,28 @@ async function decodeImage(file: Blob): Promise<{ source: CanvasImageSource; wid
 }
 
 export async function inspect(file: File, kind: MediaKind, url: string): Promise<Inspection> {
-  if (kind === 'video') return withTimeout(inspectVideo(url), 10000, {});
-  if (kind === 'audio') return withTimeout(inspectAudio(url), 8000, {});
+  if (kind === 'video' || kind === 'audio') {
+    const [meta, el] = await Promise.all([
+      readMediaMeta(file),
+      kind === 'video' ? withTimeout(inspectVideo(url), 10000, {}) : withTimeout(inspectAudio(url), 8000, {}),
+    ]);
+    const info: Inspection = { ...el };
+    if (meta) {
+      if (meta.duration) info.duration = meta.duration;
+      const v = meta.video;
+      if (v) {
+        if (v.displayWidth && v.displayHeight) {
+          info.width = v.displayWidth;
+          info.height = v.displayHeight;
+        }
+        Object.assign(info, { fps: v.fps, constantFps: v.constantFps, videoCodec: v.codec, hdr: v.hdr, tenBit: v.tenBit, rotation: v.rotation });
+      }
+      const a = meta.audio[0];
+      if (a) Object.assign(info, { audioCodec: a.codec, audioTracks: meta.audio.length, sampleRate: a.sampleRate, channels: a.channels });
+    }
+    for (const k of Object.keys(info) as Array<keyof Inspection>) if (info[k] === undefined) delete info[k];
+    return info;
+  }
   const img = await decodeImage(file);
   if (!img) return {};
   const info = { width: img.width, height: img.height, thumb: thumbFrom(img.source, img.width, img.height) };

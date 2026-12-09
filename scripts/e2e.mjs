@@ -118,6 +118,9 @@ const music = await upload(join(dir, 'music.mp3'), 'audio');
 const photo = await upload(join(dir, 'photo.png'), 'image');
 const big = await upload(join(dir, 'big.mp4'), 'video');
 console.log('uploads done');
+const rawRange = await api(`/api/uploads/${big.id}/file`, { headers: { range: 'bytes=0-1023' } });
+if (rawRange.status !== 206 || (await rawRange.arrayBuffer()).byteLength !== 1024) throw new Error(`uploaded-file range request failed (${rawRange.status})`);
+console.log('✓ uploaded files stream back with Range (for previews)');
 
 const jobs = [];
 jobs.push(render('lossless', base('video', [a, b], { clips: [{ assetId: a.id }, { assetId: a.id }] })).then(({ status }) => {

@@ -788,7 +788,10 @@ function planVideo(input: PlanInput): Plan {
     const d = Math.min(v.fadeOut, total);
     vPost.push(`fade=t=out:st=${fmt(total - d)}:d=${fmt(d)}`);
   }
-  if (vPost.length) {
+  // ffmpeg 7 takes the file's colour tags (the `colr` box Apple players read) from the frames,
+  // not from -color_* options, so tag the frames explicitly.
+  vPost.push(`setparams=color_primaries=${target.primaries}:color_trc=${target.trc}:colorspace=${target.matrix}:range=tv`);
+  {
     const out = b.tmp('vf');
     b.add(`[${vOut}]${vPost.join(',')}[${out}]`);
     vOut = out;
