@@ -25,7 +25,7 @@ Full local stack: start Docker (`dockerd &` in a cloud session), put `ACCESS_COD
 ## Deploy
 
 - Push/merge to `main` → `.github/workflows/deploy.yml` → CI checks → `wrangler deploy --var BUILD_SHA:<sha>` (builds the image with the runner's Docker). Uses repo secrets `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`.
-- Verify a deploy: `curl https://dynamic.reloru.workers.dev/api/health` shows the deployed `sha`.
+- Verify a deploy: `curl https://dynamic.reloru.workers.dev/api/health` shows the deployed `sha`. The container image rolls out progressively after that (a few minutes); jobs started meanwhile can run on the previous image. Check `GET /accounts/$CLOUDFLARE_ACCOUNT_ID/containers/applications/<id>/rollouts` shows the newest rollout `completed` before testing renderer changes live.
 - Worker secret `ACCESS_CODE` lives only in Cloudflare (`npx wrangler secret put ACCESS_CODE`). Unset = API refuses everything.
 - R2 bucket `dynamic-media`; lifecycle rules expire `uploads/` after 3 days and `outputs/` after 7 days.
 
