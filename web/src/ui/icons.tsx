@@ -2,6 +2,9 @@ import type { JSX } from 'preact';
 
 const paths: Record<string, JSX.Element> = {
   plus: <path d="M12 5v14M5 12h14" />,
+  play: <path d="M7 4.5v15l12.5-7.5z" fill="currentColor" />,
+  pause: <path d="M7 4.5h3.5v15H7zM13.5 4.5H17v15h-3.5z" fill="currentColor" />,
+  skipback: <path d="M18 19L8 12l10-7v14zM5 5v14" />,
   film: (
     <>
       <rect x="3" y="4" width="18" height="16" rx="2" />

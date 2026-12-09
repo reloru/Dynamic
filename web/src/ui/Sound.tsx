@@ -1,19 +1,19 @@
 import { useRef, useState } from 'preact/hooks';
 import type { BackgroundAudio } from '../../../shared/spec.ts';
-import { fmtDuration, fmtPrecise } from '../lib/format.ts';
+import { fmtPrecise } from '../lib/format.ts';
 import { ACCEPT, pickFiles } from '../lib/pick.ts';
-import { addFiles, files, pruneAssets, updateDraft, type Draft, type Keyed } from '../state.ts';
-import { reAddFile, Thumb, UploadStatus } from './Clips.tsx';
+import { addFiles, assetUrl, pruneAssets, updateDraft, type Draft, type Keyed } from '../state.ts';
+import { Facts, FileDetails, reAddFile, Thumb, UploadStatus } from './Clips.tsx';
 import { Section, Seconds, Segmented, Sheet, Slider, Toggle } from './controls.tsx';
 import { Icon } from './icons.tsx';
 
 function trackMeta(d: Draft, t: BackgroundAudio): string {
   const a = d.assets[t.assetId];
   const parts: string[] = [];
-  if (a?.duration) parts.push(fmtDuration(Math.min(t.end ?? a.duration, a.duration) - (t.start ?? 0)));
-  if (t.offset) parts.push(`starts at ${fmtPrecise(t.offset)}`);
+  if (t.start || t.end !== undefined) parts.push(`Uses ${fmtPrecise(t.start ?? 0)}–${fmtPrecise(t.end ?? a?.duration ?? 0)}`);
+  parts.push(t.offset ? `begins at ${fmtPrecise(t.offset)}` : 'begins at the start');
   if (t.loop) parts.push('loops');
-  parts.push(`vol ${Math.round((t.volume ?? 1) * 100)}%`);
+  if ((t.volume ?? 1) !== 1) parts.push(`vol ${Math.round((t.volume ?? 1) * 100)}%`);
   if (t.fadeIn || t.fadeOut) parts.push('fades');
   return parts.join(' · ');
 }
@@ -41,7 +41,8 @@ export function SoundSection({ draft, highlight }: { draft: Draft; highlight: bo
                   <Thumb asset={a} />
                   <span class="grow clip-text">
                     <strong class="ellipsis">{a?.name ?? 'Missing file'}</strong>
-                    <span class="muted small ellipsis">{trackMeta(draft, t)}</span>
+                    <span class="small edits ellipsis">{trackMeta(draft, t)}</span>
+                    {a && <Facts asset={a} />}
                     {a && <UploadStatus asset={a} onReAdd={() => reAddFile(a)} />}
                   </span>
                   <Icon name="sliders" />
@@ -88,8 +89,9 @@ export function SoundSection({ draft, highlight }: { draft: Draft; highlight: bo
 
 function TrackSheet({ draft, track, onClose }: { draft: Draft; track: Keyed<BackgroundAudio>; onClose: () => void }) {
   const asset = draft.assets[track.assetId];
-  const media = files.get(track.assetId);
+  const src = assetUrl(draft, track.assetId);
   const ref = useRef<HTMLAudioElement>(null);
+  const now = () => ref.current?.currentTime ?? 0;
   const update = (patch: Partial<BackgroundAudio>) =>
     updateDraft((d) => {
       const t = d.project.background.find((x) => x.key === track.key);
@@ -104,14 +106,23 @@ function TrackSheet({ draft, track, onClose }: { draft: Draft; track: Keyed<Back
 
   return (
     <Sheet title={asset.name} onClose={onClose}>
-      {media && <audio ref={ref} class="preview-audio" src={media.url} controls preload="metadata" />}
+      {src && <audio ref={ref} class="preview-audio" src={src} controls preload="metadata" />}
       <div class="group">
         <Slider label="Volume" value={track.volume ?? 1} min={0} max={2} step={0.05} format={(v) => `${Math.round(v * 100)}%`} onChange={(v) => update({ volume: v })} />
-        <Seconds label="Starts at (on the output)" value={track.offset} onChange={(v) => update({ offset: v ?? 0 })} max={86400} />
+        <Seconds
+          label={draft.project.output === 'video' ? 'Start playing at (in the finished video)' : 'Start playing at (in the finished file)'}
+          value={track.offset}
+          onChange={(v) => update({ offset: v ?? 0 })}
+          max={86400}
+        />
+        <p class="muted small">
+          How many seconds into the {draft.project.output === 'video' ? 'video' : 'file'} this track begins. Before that, only the clips’ own sound plays. Use
+          Preview to set it while watching.
+        </p>
         <Toggle label="Loop until the end" checked={!!track.loop} onChange={(loop) => update({ loop })} />
       </div>
       <div class="group">
-        <h4>Use part of the file</h4>
+        <h4>Use part of this track</h4>
         {full > 0 ? (
           <>
             <Slider label="From" value={start} min={0} max={full} step={0.05} format={fmtPrecise} onChange={(v) => update({ start: Math.min(v, end - 0.1) || undefined })} />
@@ -123,6 +134,14 @@ function TrackSheet({ draft, track, onClose }: { draft: Draft; track: Keyed<Back
             <Seconds label="To" value={track.end} onChange={(v) => update({ end: v })} max={86400} placeholder="end" />
           </div>
         )}
+        {src && (
+          <div class="row">
+            <button class="btn small" onClick={() => update({ start: Math.min(now(), end - 0.1) || undefined })}>From here</button>
+            <button class="btn small" onClick={() => update({ end: now() >= full - 0.01 ? undefined : Math.max(now(), start + 0.1) })}>To here</button>
+            <button class="btn small ghost" onClick={() => update({ start: undefined, end: undefined })}>Reset</button>
+          </div>
+        )}
+        {src && <p class="muted small">Play the track above and tap “From here” / “To here” at the moments you want.</p>}
       </div>
       <div class="group">
         <h4>Fades</h4>
@@ -131,6 +150,8 @@ function TrackSheet({ draft, track, onClose }: { draft: Draft; track: Keyed<Back
           <Seconds label="Fade out" value={track.fadeOut} onChange={(v) => update({ fadeOut: v ?? 0 })} max={30} />
         </div>
       </div>
+      <FileDetails asset={asset} />
+
       <div class="row sheet-actions">
         <button
           class="btn danger"

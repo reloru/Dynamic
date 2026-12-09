@@ -1,8 +1,8 @@
 import { useState } from 'preact/hooks';
 import { POSITIONS, type ImageOverlay, type Position } from '../../../shared/spec.ts';
 import { ACCEPT, pickFiles } from '../lib/pick.ts';
-import { addFiles, files, pruneAssets, updateDraft, type Draft, type Keyed } from '../state.ts';
-import { reAddFile, Thumb, UploadStatus } from './Clips.tsx';
+import { addFiles, assetUrl, pruneAssets, updateDraft, type Draft, type Keyed } from '../state.ts';
+import { Facts, reAddFile, Thumb, UploadStatus } from './Clips.tsx';
 import { Section, Seconds, Sheet, Slider } from './controls.tsx';
 import { Icon } from './icons.tsx';
 
@@ -45,6 +45,7 @@ export function OverlaysSection({ draft, highlight }: { draft: Draft; highlight:
                       {POSITION_LABEL[o.position]} · {Math.round(o.scale * 100)}% wide · {Math.round(o.opacity * 100)}% opacity
                       {o.start || o.end ? ' · timed' : ''}
                     </span>
+                    {a && <Facts asset={a} />}
                     {a && <UploadStatus asset={a} onReAdd={() => reAddFile(a)} />}
                   </span>
                   <Icon name="sliders" />
@@ -71,7 +72,7 @@ export function OverlaysSection({ draft, highlight }: { draft: Draft; highlight:
 
 function OverlaySheet({ draft, overlay, onClose }: { draft: Draft; overlay: Keyed<ImageOverlay>; onClose: () => void }) {
   const asset = draft.assets[overlay.assetId];
-  const src = files.get(overlay.assetId)?.url ?? asset?.thumb;
+  const src = assetUrl(draft, overlay.assetId) ?? asset?.thumb;
   const update = (patch: Partial<ImageOverlay>) =>
     updateDraft((d) => {
       const o = d.project.overlays.find((x) => x.key === overlay.key);

@@ -1,8 +1,9 @@
 import { useRef, useState } from 'preact/hooks';
 import type { Clip } from '../../../shared/spec.ts';
+import { chips, details } from '../lib/facts.ts';
 import { fmtDuration, fmtPrecise, fmtSize, uid } from '../lib/format.ts';
 import { ACCEPT, pickFiles } from '../lib/pick.ts';
-import { addFiles, clipDuration, files, pruneAssets, retryUpload, timeline, updateDraft, type Draft, type DraftAsset, type Keyed } from '../state.ts';
+import { addFiles, assetUrl, clipDuration, files, inspectAsset, pruneAssets, retryUpload, timeline, updateDraft, type Draft, type DraftAsset, type Keyed } from '../state.ts';
 import { Section, Seconds, Segmented, Sheet, Slider, Toggle } from './controls.tsx';
 import { Icon, kindIcon } from './icons.tsx';
 
@@ -39,23 +40,53 @@ export function Thumb({ asset }: { asset: DraftAsset | undefined }) {
   );
 }
 
-function clipMeta(d: Draft, c: Clip, share: number): string {
+/** What the user changed on this clip, e.g. "Uses 0:03.0–0:15.0 · vol 80%". Empty when untouched. */
+function clipEdits(d: Draft, c: Clip, share: number): string {
   const a = d.assets[c.assetId];
   if (!a) return '';
   const parts: string[] = [];
-  const dur = clipDuration(d, c, share);
   if (a.kind === 'image') {
-    parts.push('Picture', c.duration ? fmtDuration(dur) : `${fmtDuration(dur)} (auto)`);
-  } else {
-    parts.push(a.kind === 'video' ? 'Video' : 'Audio');
-    if (c.start || c.end !== undefined) parts.push(`${fmtPrecise(c.start ?? 0)}–${fmtPrecise(c.end ?? a.duration ?? 0)}`);
-    else if (a.duration) parts.push(fmtDuration(a.duration));
+    const dur = clipDuration(d, c, share);
+    parts.push(c.duration ? `On screen ${fmtDuration(dur)}` : `On screen ${fmtDuration(dur)} (auto)`);
+  } else if (c.start || c.end !== undefined) {
+    parts.push(`Uses ${fmtPrecise(c.start ?? 0)}–${fmtPrecise(c.end ?? a.duration ?? 0)}`);
   }
   if (c.muted) parts.push('muted');
   else if ((c.volume ?? 1) !== 1) parts.push(`vol ${Math.round((c.volume ?? 1) * 100)}%`);
-  if (c.rotate) parts.push(`↻${c.rotate}°`);
-  if (a.width && a.height && a.kind !== 'audio') parts.push(`${a.width}×${a.height}`);
+  if (c.rotate) parts.push(`rotated ${c.rotate}°`);
   return parts.join(' · ');
+}
+
+export function Facts({ asset }: { asset: DraftAsset }) {
+  return (
+    <span class="facts">
+      {chips(asset).map((t) => (
+        <span key={t}>{t}</span>
+      ))}
+    </span>
+  );
+}
+
+export function FileDetails({ asset }: { asset: DraftAsset }) {
+  return (
+    <div class="group">
+      <h4>File details</h4>
+      <dl class="details">
+        {details(asset).map(([k, v]) => (
+          <div key={k}>
+            <dt>{k}</dt>
+            <dd>{v}</dd>
+          </div>
+        ))}
+      </dl>
+      {asset.kind !== 'audio' && (
+        <p class="muted small">
+          Picked from Photos? Open the original in the Photos app and swipe up (or tap ⓘ) to see its size and resolution. If the size or
+          resolution here is lower, iOS handed over a compressed copy — pick it from Files instead.
+        </p>
+      )}
+    </div>
+  );
 }
 
 function moveClip(from: number, to: number) {
@@ -83,9 +114,10 @@ export function reAddFile(asset: DraftAsset) {
     files.set(asset.id, { file, url: URL.createObjectURL(file) });
     updateDraft((d) => {
       const a = d.assets[asset.id];
-      if (a) Object.assign(a, { upload: 'pending', progress: 0, error: undefined, name: file.name, size: file.size, fingerprint: `${file.name}|${file.size}|${file.lastModified}` });
+      if (a) Object.assign(a, { upload: 'pending', progress: 0, error: undefined, name: file.name, size: file.size, fileSize: file.size, fingerprint: `${file.name}|${file.size}|${file.lastModified}` });
     });
     retryUpload(asset.id);
+    void inspectAsset(asset.id, true);
   });
 }
 
@@ -159,7 +191,8 @@ export function ClipsSection({ draft }: { draft: Draft }) {
                     <strong class="ellipsis">
                       <span class="index">{i + 1}</span> {a?.name ?? 'Missing file'}
                     </strong>
-                    <span class="muted small ellipsis">{clipMeta(draft, c, imageShare)}</span>
+                    {clipEdits(draft, c, imageShare) && <span class="small edits ellipsis">{clipEdits(draft, c, imageShare)}</span>}
+                    {a && <Facts asset={a} />}
                     {a && <UploadStatus asset={a} onReAdd={() => reAddFile(a)} />}
                   </span>
                 </button>
@@ -193,7 +226,7 @@ export function ClipsSection({ draft }: { draft: Draft }) {
 
 function ClipSheet({ draft, clip, onClose }: { draft: Draft; clip: Keyed<Clip>; onClose: () => void }) {
   const asset = draft.assets[clip.assetId];
-  const media = files.get(clip.assetId);
+  const src = assetUrl(draft, clip.assetId);
   const mediaRef = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const isVideoOut = draft.project.output === 'video';
   const update = (patch: Partial<Clip>) =>
@@ -214,10 +247,10 @@ function ClipSheet({ draft, clip, onClose }: { draft: Draft; clip: Keyed<Clip>; 
 
   return (
     <Sheet title={asset.name} onClose={onClose}>
-      {media && asset.kind === 'video' && <video ref={mediaRef} class="preview" src={media.url} controls playsInline preload="metadata" />}
-      {media && asset.kind === 'audio' && <audio ref={mediaRef} class="preview-audio" src={media.url} controls preload="metadata" />}
-      {asset.kind === 'image' && (media || asset.thumb) && <img class="preview" src={media?.url ?? asset.thumb} alt="" />}
-      {!media && asset.kind !== 'image' && <p class="muted small">Preview isn’t available after the app was reopened, but you can still trim by typing times.</p>}
+      {src && asset.kind === 'video' && <video ref={mediaRef} class="preview" src={src} controls playsInline preload="metadata" />}
+      {src && asset.kind === 'audio' && <audio ref={mediaRef} class="preview-audio" src={src} controls preload="metadata" />}
+      {asset.kind === 'image' && (src || asset.thumb) && <img class="preview" src={src ?? asset.thumb} alt="" />}
+      {!src && asset.kind !== 'image' && <p class="muted small">This file isn’t loaded on this device yet, so there’s no preview. You can still trim by typing times.</p>}
 
       {asset.kind !== 'image' ? (
         <div class="group">
@@ -233,7 +266,7 @@ function ClipSheet({ draft, clip, onClose }: { draft: Draft; clip: Keyed<Clip>; 
               <Seconds label="End at" value={clip.end} onChange={(v) => update({ end: v })} max={86400} placeholder="end" />
             </div>
           )}
-          {media && (
+          {src && (
             <div class="row">
               <button class="btn small" onClick={() => update({ start: Math.min(now(), end - 0.1) || undefined })}>Start here</button>
               <button class="btn small" onClick={() => update({ end: now() >= full - 0.01 ? undefined : Math.max(now(), start + 0.1) })}>End here</button>
@@ -269,6 +302,8 @@ function ClipSheet({ draft, clip, onClose }: { draft: Draft; clip: Keyed<Clip>; 
           />
         </div>
       )}
+
+      <FileDetails asset={asset} />
 
       <div class="row sheet-actions">
         <button

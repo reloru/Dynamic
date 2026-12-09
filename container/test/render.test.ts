@@ -2,7 +2,16 @@
 // (see package.json "test:container") so the ffmpeg build matches production.
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { readFileSync } from 'node:fs';
+import { readMediaMeta } from '../../web/src/lib/mp4.ts';
 import { asset, makeFixtures, meanVolume, project, render } from './helpers.ts';
+
+/** The `colr` box Apple players read HDR/SDR from. */
+async function colourOf(path: string) {
+  const data = readFileSync(path);
+  const meta = await readMediaMeta({ size: data.length, slice: (s, e) => ({ arrayBuffer: async () => data.buffer.slice(data.byteOffset + s, data.byteOffset + e) as ArrayBuffer }) });
+  return meta?.video?.colour;
+}
 
 let fx: Record<string, string>;
 
@@ -60,6 +69,7 @@ describe('video output', () => {
     assert.equal(info!.video!.height, 1080);
     assert.equal(info!.video!.fps, 60);
     assert.equal(info!.video!.pixFmt, 'yuv420p');
+    assert.deepEqual(await colourOf(api.outPath), { primaries: 1, transfer: 1, matrix: 1 });
     assert.equal(info!.audio!.codec, 'aac');
     near(result.duration, 3 + 2 + 2 + 1.5, 0.12);
     assert.ok(result.notes.some((n) => /no sound/.test(n)), result.notes.join('|'));
@@ -95,6 +105,7 @@ describe('video output', () => {
     assert.equal(info!.video!.colorTransfer, 'arib-std-b67');
     assert.equal(info!.video!.colorPrimaries, 'bt2020');
     assert.equal(info!.video!.bitDepth, 10);
+    assert.deepEqual(await colourOf(api.outPath), { primaries: 9, transfer: 18, matrix: 9 });
     near(result.duration, 5, 0.12);
   });
 
@@ -106,6 +117,7 @@ describe('video output', () => {
     assert.ok(result, api.error ?? '');
     assert.equal(info!.video!.codec, 'h264');
     assert.equal(info!.video!.colorTransfer, 'bt709');
+    assert.deepEqual(await colourOf(api.outPath), { primaries: 1, transfer: 1, matrix: 1 });
     assert.ok(result.notes.some((n) => /tone-mapped/.test(n)));
   });
 

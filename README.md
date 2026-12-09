@@ -13,6 +13,8 @@ A mobile-first PWA for stitching videos and audio together at full quality.
 - **Music and voice-over** over videos: mix or replace the clips' sound, loop, offset, trim, fade, duck under speech.
 - **Pictures on top**: logos, watermarks or photos with position, size, opacity and a time range (PNG transparency kept).
 - Output shape (16:9, 9:16, 1:1, 4:5, 4:3) with letterbox, blurred background or crop; resolution up to 4K; frame rate; 10 transitions; fades; loudness normalisation.
+- **File details** on every clip: length, resolution, frame rate (constant or variable), codec, HDR, bitrate, audio format and size — read from the file's index on the phone, so it works for multi-GB and HEVC files instantly.
+- **Preview** plays the whole timeline on the phone before rendering (trims, picture durations, music offset/loop/fades, overlays, shape, approximate transitions), with a timeline bar and buttons to set the clip start/end, music start/stop and overlay show/hide at the playhead.
 
 ### Quality
 
@@ -46,7 +48,8 @@ iPhone / browser ──chunked upload (32 MiB parts)──▶ Worker ──▶ R
 
 1. Open the URL in Safari, enter the access code, then Share → **Add to Home Screen**.
 2. Pick files with **Choose File** (the Files app) for untouched originals; the Photos picker can hand over a compressed copy.
-3. After rendering, **Save** downloads to Files; **Share / Save to Photos** opens the share sheet.
+3. After rendering, tap **Save**: in the home-screen app it opens the share sheet (“Save Video” → Photos, “Save to Files”); in Safari it downloads to Files.
+4. Compare a clip's details (tap it in the editor) with the original's info in Photos (swipe up) to spot a compressed copy.
 
 ## Development
 

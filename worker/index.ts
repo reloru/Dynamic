@@ -85,7 +85,10 @@ async function createJob(req: Request, env: AppEnv): Promise<Response> {
 }
 
 async function serveFile(req: Request, env: AppEnv, jobId: string, filename: string, url: URL): Promise<Response> {
-  const key = `outputs/${jobId}/${filename}`;
+  return serveObject(req, env, `outputs/${jobId}/${filename}`, filename, url);
+}
+
+async function serveObject(req: Request, env: AppEnv, key: string, filename: string, url: URL): Promise<Response> {
   const headers = new Headers({ 'accept-ranges': 'bytes', 'cache-control': 'private, max-age=86400' });
   const disposition = (obj: R2Object) => {
     const kind = url.searchParams.has('download') ? 'attachment' : 'inline';
@@ -145,6 +148,9 @@ async function route(req: Request, env: AppEnv, url: URL): Promise<Response> {
     if (method === 'PUT' && sub) return uploadPart(req, env, id, Number(sub), url);
     if (method === 'POST' && sub === 'complete') return completeUpload(req, env, id);
     if (method === 'DELETE') return abortUpload(env, id, url);
+    if ((method === 'GET' || method === 'HEAD') && sub === 'file' && parts.length === 3) {
+      return serveObject(req, env, inputKey(id), 'upload', url);
+    }
     if ((method === 'GET' || method === 'HEAD') && !sub) {
       const head = await env.MEDIA.head(inputKey(id));
       if (!head) throw new HttpError(404, 'Upload not found');

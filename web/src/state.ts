@@ -29,6 +29,18 @@ export interface DraftAsset {
   duration?: number;
   width?: number;
   height?: number;
+  /** Size of the file as picked (pictures are uploaded re-encoded as PNG, so `size` can differ). */
+  fileSize?: number;
+  fps?: number;
+  constantFps?: boolean;
+  videoCodec?: string;
+  hdr?: string;
+  tenBit?: boolean;
+  rotation?: number;
+  audioCodec?: string;
+  audioTracks?: number;
+  sampleRate?: number;
+  channels?: number;
   remoteId?: string;
   upload: UploadState;
   progress: number;
@@ -197,7 +209,7 @@ export function addFiles(list: FileList | File[], target: AddTarget): number {
       const fp = fingerprint(file);
       let asset = Object.values(d.assets).find((a) => a.fingerprint === fp);
       if (!asset) {
-        asset = { id: uid(), name: file.name, kind, size: file.size, type: file.type, fingerprint: fp, upload: 'pending', progress: 0 };
+        asset = { id: uid(), name: file.name, kind, size: file.size, fileSize: file.size, type: file.type, fingerprint: fp, upload: 'pending', progress: 0 };
         d.assets[asset.id] = asset;
       } else if (asset.upload === 'missing' || asset.upload === 'error') {
         asset.upload = 'pending';
@@ -224,8 +236,8 @@ export function addFiles(list: FileList | File[], target: AddTarget): number {
 }
 
 const inspecting = new Set<string>();
-async function inspectAsset(id: string) {
-  if (inspecting.has(id)) return;
+export async function inspectAsset(id: string, force = false) {
+  if (inspecting.has(id) && !force) return;
   inspecting.add(id);
   const entry = files.get(id);
   const asset = state.draft.assets[id];
@@ -366,6 +378,14 @@ export function timeline(d: Draft): { total: number; imageShare: number; unknown
 
 // ---------------------------------------------------------------------------
 // Rendering & history
+
+/** Playable URL for an asset: the picked file if it is still in memory, else the uploaded copy. */
+export function assetUrl(d: Draft, id: string): string | undefined {
+  const local = files.get(id);
+  if (local) return local.url;
+  const a = d.assets[id];
+  return a?.remoteId && a.upload === 'done' ? `/api/uploads/${a.remoteId}/file` : undefined;
+}
 
 export function buildProject(d: Draft): Project {
   const p = d.project;

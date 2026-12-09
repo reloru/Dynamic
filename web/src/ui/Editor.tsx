@@ -6,6 +6,7 @@ import { Segmented } from './controls.tsx';
 import { Icon } from './icons.tsx';
 import { OutputSection } from './Output.tsx';
 import { OverlaysSection } from './Overlays.tsx';
+import { PreviewSheet } from './Preview.tsx';
 import { SoundSection } from './Sound.tsx';
 
 /** Keeps the screen awake while files upload (best effort; not every browser supports it). */
@@ -40,6 +41,7 @@ export function Editor() {
   const { total, unknown } = timeline(draft);
   const [waiting, setWaiting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   useWakeLock(up.pending > 0);
 
   const blocked = p.clips.length === 0 || up.failed > 0 || up.missing > 0;
@@ -72,7 +74,7 @@ export function Editor() {
   else if (up.failed) status = `${up.failed} upload${up.failed === 1 ? '' : 's'} failed`;
   else if (p.clips.length === 0) status = 'Add a clip to start';
   else if (up.pending) status = `Uploading ${Math.round(up.progress * 100)}%`;
-  else status = 'All files uploaded';
+  else status = 'Ready';
 
   return (
     <main class="page editor">
@@ -118,6 +120,9 @@ export function Editor() {
           <strong>{p.clips.length ? `${unknown ? '≈ ' : ''}${fmtDuration(total)}` : '—'}</strong>
           <span class={`small ${up.failed || up.missing ? 'bad-text' : 'muted'}`}>{status}</span>
         </div>
+        <button class="btn" disabled={p.clips.length === 0} onClick={() => setPreviewing(true)}>
+          <Icon name="play" /> Preview
+        </button>
         <button
           class="btn primary"
           disabled={blocked || busy || (p.output === 'audio' && p.clips.some((c) => draft.assets[c.assetId]?.kind === 'image'))}
@@ -126,6 +131,7 @@ export function Editor() {
           <Icon name="sparkle" /> {label}
         </button>
       </footer>
+      {previewing && <PreviewSheet draft={draft} onClose={() => setPreviewing(false)} />}
     </main>
   );
 }

@@ -15,5 +15,6 @@
     "skipLibCheck": true,
     "noUnusedLocals": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "../shared/spec.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "../shared/spec.ts"],
+  "exclude": ["**/*.test.ts"]
 }

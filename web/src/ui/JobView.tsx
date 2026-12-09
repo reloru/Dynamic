@@ -18,6 +18,12 @@ function stepIndex(stage: JobStage): number {
   return Math.max(0, STEPS.findIndex((s) => s.stage.includes(stage)));
 }
 
+function isIosHomeScreenApp(): boolean {
+  const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true;
+  return ios && standalone;
+}
+
 /** Downloads the result into memory so the share sheet can be opened from a later tap. */
 async function fetchForShare(status: JobStatus, onProgress: (p: number) => void): Promise<File> {
   const r = status.result!;
@@ -87,6 +93,9 @@ export function JobView({ id }: { id: string }) {
   const running = status && !isTerminal(status.stage);
   const current = status ? stepIndex(status.stage) : 0;
   const canShare = typeof navigator.share === 'function';
+  // In an iPhone home-screen app, opening the file directly shows it full screen with no way back,
+  // so saving there always goes through the share sheet.
+  const inIosApp = isIosHomeScreenApp() && canShare;
 
   return (
     <main class="page job">
@@ -196,15 +205,17 @@ export function JobView({ id }: { id: string }) {
             </ul>
           )}
           <div class="row actions">
-            <a class="btn primary" href={fileUrl(id, r.filename, true)} download={r.filename}>
-              <Icon name="download" /> Save
-            </a>
+            {!inIosApp && (
+              <a class="btn primary" href={fileUrl(id, r.filename, true)} download={r.filename}>
+                <Icon name="download" /> Save
+              </a>
+            )}
             {canShare && !shareable && (
               <button
-                class="btn"
+                class={`btn ${inIosApp ? 'primary' : ''}`}
                 disabled={preparing !== null}
                 onClick={async () => {
-                  if (r.size > 1.5 * 1024 ** 3 && !confirm('This file is large; sharing loads it into memory first. Continue?')) return;
+                  if (r.size > 1.5 * 1024 ** 3 && !confirm('This file is large; saving from the app loads it into memory first. Continue?')) return;
                   setPreparing(0);
                   try {
                     setShareable(await fetchForShare(status, (p) => setPreparing(p)));
@@ -215,22 +226,30 @@ export function JobView({ id }: { id: string }) {
                   }
                 }}
               >
-                <Icon name="share" /> {preparing === null ? 'Prepare to share' : `Preparing ${Math.round(preparing * 100)}%`}
+                <Icon name={inIosApp ? 'download' : 'share'} />{' '}
+                {preparing !== null ? `Preparing ${Math.round(preparing * 100)}%` : inIosApp ? 'Save' : 'Prepare to share'}
               </button>
             )}
             {canShare && shareable && (
               <button
-                class="btn"
+                class={`btn ${inIosApp ? 'primary' : ''}`}
                 onClick={() => {
                   navigator.share({ files: [shareable], title: shareable.name }).catch((e: unknown) => {
                     if (!(e instanceof DOMException && e.name === 'AbortError')) toast(e instanceof Error ? e.message : String(e));
                   });
                 }}
               >
-                <Icon name="share" /> Share / Save to Photos
+                <Icon name="share" /> {inIosApp ? 'Save to Photos or Files' : 'Share / Save to Photos'}
               </button>
             )}
           </div>
+          {inIosApp && (
+            <p class="muted small">
+              {shareable
+                ? 'Tap the button, then choose “Save Video” for Photos or “Save to Files”.'
+                : 'Saving loads the file first, then opens the share sheet with “Save Video” and “Save to Files”.'}
+            </p>
+          )}
           <p class="muted small">Kept on the server for 7 days.</p>
           <div class="row">
             {hasContent(getState().draft) && (
