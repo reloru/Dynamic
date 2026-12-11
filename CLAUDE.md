@@ -15,7 +15,7 @@ Mobile-first PWA that stitches video/audio with ffmpeg in Cloudflare Containers.
 
 ```sh
 npm run typecheck        # three tsconfigs: worker+shared, web, container
-npm test                 # shared/*.test.ts (node --test)
+npm test                 # shared/*.test.ts + worker/*.test.ts (node --test)
 npm run build            # web → web/dist (served as Workers static assets)
 npm run test:container   # builds container image, runs container/test/*.test.ts with real ffmpeg (~1–2 min)
 ```

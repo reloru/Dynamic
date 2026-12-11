@@ -14,7 +14,7 @@ import {
 import { api, ApiError, fingerprint, uploadFile } from './lib/api.ts';
 import { kv } from './lib/db.ts';
 import { uid } from './lib/format.ts';
-import { inspect, kindOf, normalizeImage } from './lib/media.ts';
+import { inspect, kindOf, normalizeImage, objectUrl } from './lib/media.ts';
 
 export type UploadState = 'pending' | 'preparing' | 'uploading' | 'done' | 'error' | 'missing';
 
@@ -222,7 +222,7 @@ export function addFiles(list: FileList | File[], target: AddTarget): number {
         asset.upload = 'pending';
         asset.error = undefined;
       }
-      if (!files.has(asset.id)) files.set(asset.id, { file, url: URL.createObjectURL(file) });
+      if (!files.has(asset.id)) files.set(asset.id, { file, url: objectUrl(file) });
       const key = uid();
       if (target === 'clips') d.project.clips.push({ key, assetId: asset.id, ...(kind === 'image' ? { duration: 0 } : {}) });
       else if (target === 'background') d.project.background.push({ key, assetId: asset.id, volume: 1, loop: false, offset: 0, fadeIn: 0, fadeOut: 0 });

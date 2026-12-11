@@ -64,7 +64,8 @@ const server = http.createServer(async (req, res) => {
     }
     send(res, 200, { ok: true });
   } catch (e) {
-    send(res, 500, { error: e instanceof Error ? e.message : String(e) });
+    log(`request failed: ${e instanceof Error ? (e.stack ?? e.message) : String(e)}`);
+    send(res, 500, { error: e instanceof Error ? e.message : 'internal error' });
   }
 });
 
