@@ -16,6 +16,20 @@ export function kindOf(file: File): MediaKind | null {
   return null;
 }
 
+/**
+ * `URL.createObjectURL` for a picked file. The result only ever goes into a media element's `src`; a `blob:` URL
+ * there shows the file's bytes as media and cannot run script. Anything that is not a `blob:` URL is refused.
+ * `encodeURI` leaves a blob URL (origin + UUID) unchanged, so the returned string still revokes the same object.
+ */
+export function objectUrl(file: Blob): string {
+  const url = URL.createObjectURL(file);
+  if (!url.startsWith('blob:')) {
+    URL.revokeObjectURL(url);
+    throw new Error('Unexpected object URL');
+  }
+  return encodeURI(url);
+}
+
 export interface Inspection {
   duration?: number;
   /** Displayed size (after the file's rotation). */
@@ -102,7 +116,7 @@ async function decodeImage(file: Blob): Promise<{ source: CanvasImageSource; wid
     // Fall back to an <img> element, which can decode formats createImageBitmap can't (e.g. HEIC on older Safari).
   }
   return new Promise((resolve) => {
-    const url = URL.createObjectURL(file);
+    const url = objectUrl(file);
     const img = new Image();
     img.onload = () => resolve({ source: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) });
     img.onerror = () => {

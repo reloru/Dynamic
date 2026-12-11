@@ -38,9 +38,15 @@ const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789
 
 /** URL-safe random id (default 22 chars ≈ 131 bits). */
 export function randomId(length = 22): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(length));
+  // Rejection sampling: 248 = 4 × 62, so bytes 248–255 are dropped; using them would make the first 8 letters
+  // more likely than the rest.
+  const limit = ALPHABET.length * Math.floor(256 / ALPHABET.length);
   let out = '';
-  for (const b of bytes) out += ALPHABET[b % ALPHABET.length];
+  while (out.length < length) {
+    for (const b of crypto.getRandomValues(new Uint8Array(length))) {
+      if (b < limit && out.length < length) out += ALPHABET[b % ALPHABET.length];
+    }
+  }
   return out;
 }
 

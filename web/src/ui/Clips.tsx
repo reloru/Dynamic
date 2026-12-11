@@ -4,6 +4,7 @@ import { chips, details } from '../lib/facts.ts';
 import { fmtDuration, fmtPrecise, fmtSize, uid } from '../lib/format.ts';
 import { ACCEPT, pickFiles } from '../lib/pick.ts';
 import { addFiles, assetUrl, clipDuration, files, inspectAsset, pruneAssets, retryUpload, timeline, updateDraft, type Draft, type DraftAsset, type Keyed } from '../state.ts';
+import { objectUrl } from '../lib/media.ts';
 import { Section, Seconds, Segmented, Sheet, Slider, Toggle } from './controls.tsx';
 import { Icon, kindIcon } from './icons.tsx';
 
@@ -111,7 +112,7 @@ export function reAddFile(asset: DraftAsset) {
     if (file.size !== asset.size && asset.kind !== 'image') {
       if (!confirm(`That file is a different size from “${asset.name}”. Use it anyway?`)) return;
     }
-    files.set(asset.id, { file, url: URL.createObjectURL(file) });
+    files.set(asset.id, { file, url: objectUrl(file) });
     updateDraft((d) => {
       const a = d.assets[asset.id];
       if (a) Object.assign(a, { upload: 'pending', progress: 0, error: undefined, name: file.name, size: file.size, fileSize: file.size, fingerprint: `${file.name}|${file.size}|${file.lastModified}` });
